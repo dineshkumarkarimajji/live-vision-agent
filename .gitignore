@@ -1,4 +1,20 @@
-.venv/
+# Python
 __pycache__/
+*.pyc
+*.pyo
+*.pyd
+.venv/
 .env
-service-account.json
+
+# Poetry
+poetry.lock
+
+# Mac
+.DS_Store
+
+# Docker
+*.log
+
+# Google credentials
+*.json
+gcloud-service-key.json

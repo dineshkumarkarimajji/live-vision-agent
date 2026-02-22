@@ -1,22 +1,283 @@
 <!DOCTYPE html>
 <html>
+
+<head>
+    <title>Live Vision AI</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <style>
+        body {
+            margin: 0;
+            font-family: "Inter", sans-serif;
+            background: linear-gradient(135deg, #0f172a, #1e293b);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            color: white;
+        }
+
+        .app {
+            width: 95%;
+            max-width: 900px;
+            height: 92vh;
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(18px);
+            border-radius: 22px;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 0 60px rgba(0, 0, 0, 0.5);
+            overflow: hidden;
+        }
+
+        .header {
+            padding: 16px 20px;
+            background: rgba(255, 255, 255, 0.04);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .status {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 14px;
+        }
+
+        .dot {
+            width: 8px;
+            height: 8px;
+            background: #22c55e;
+            border-radius: 50%;
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.4; }
+            100% { opacity: 1; }
+        }
+
+        #chat {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        #chat::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        #chat::-webkit-scrollbar-thumb {
+            background: rgba(255,255,255,0.2);
+            border-radius: 4px;
+        }
+
+        .bubble {
+            max-width: 70%;
+            padding: 14px 18px;
+            border-radius: 20px;
+            line-height: 1.5;
+            animation: fadeIn 0.3s ease-in-out;
+            white-space: pre-wrap;
+        }
+
+        .user {
+            background: #2563eb;
+            align-self: flex-end;
+        }
+
+        .bot {
+            background: #334155;
+            align-self: flex-start;
+        }
+
+        .typing {
+            font-size: 13px;
+            opacity: 0.7;
+            font-style: italic;
+        }
+
+        @keyframes fadeIn {
+            from {opacity: 0; transform: translateY(6px);}
+            to {opacity: 1; transform: translateY(0);}
+        }
+
+        .input-section {
+            padding: 16px;
+            display: flex;
+            gap: 10px;
+            border-top: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        input {
+            flex: 1;
+            padding: 14px;
+            border-radius: 14px;
+            border: none;
+            outline: none;
+            font-size: 15px;
+        }
+
+        button {
+            padding: 0 18px;
+            border-radius: 14px;
+            border: none;
+            background: #22c55e;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        button:hover {
+            background: #16a34a;
+        }
+
+        .mic {
+            background: #f97316;
+        }
+
+        .mic.recording {
+            background: #dc2626;
+            animation: pulse 1s infinite;
+        }
+
+        .image-section {
+            display: flex;
+            gap: 10px;
+            padding: 10px 16px;
+            background: rgba(255,255,255,0.03);
+        }
+
+        .image-section input {
+            flex: 1;
+            background: white;
+            color: black;
+            padding: 8px;
+            border-radius: 10px;
+        }
+    </style>
+</head>
+
 <body>
-  <h2>Live Vision Tutor</h2>
-  <input id="msg" placeholder="Ask something..." />
-  <button onclick="send()">Send</button>
-  <pre id="output"></pre>
 
-  <script>
-    const ws = new WebSocket("ws://127.0.0.1:8000/live");
+<div class="app">
 
-    ws.onmessage = (event) => {
-      document.getElementById("output").textContent += event.data;
-    };
+    <div class="header">
+        <div>🚀 Live Vision Tutor</div>
+        <div class="status">
+            <div class="dot"></div>
+            <span>AI Connected</span>
+        </div>
+    </div>
 
-    function send() {
-      document.getElementById("output").textContent = "";
-      ws.send(document.getElementById("msg").value);
+    <div id="chat"></div>
+
+    <div class="image-section">
+        <input type="file" id="imageInput" />
+        <button onclick="uploadImage()">Analyze</button>
+    </div>
+
+    <div class="input-section">
+        <input id="msg" placeholder="Ask anything..." />
+        <button onclick="send()">Send</button>
+        <button class="mic" onclick="toggleMic()">🎙</button>
+    </div>
+
+</div>
+
+<script>
+const ws = new WebSocket(
+    (location.protocol === "https:" ? "wss://" : "ws://") +
+    location.host +
+    "/live"
+);
+
+const chat = document.getElementById("chat");
+let currentBotBubble = null;
+let typingIndicator = null;
+
+ws.onmessage = (event) => {
+
+    if (typingIndicator) {
+        typingIndicator.remove();
+        typingIndicator = null;
     }
-  </script>
+
+    if (!currentBotBubble) {
+        currentBotBubble = document.createElement("div");
+        currentBotBubble.className = "bubble bot";
+        chat.appendChild(currentBotBubble);
+    }
+
+    currentBotBubble.textContent += event.data;
+    chat.scrollTop = chat.scrollHeight;
+};
+
+function send() {
+    const input = document.getElementById("msg");
+    const message = input.value.trim();
+    if (!message) return;
+
+    addUserMessage(message);
+    input.value = "";
+    currentBotBubble = null;
+
+    showTyping();
+    ws.send(message);
+}
+
+function addUserMessage(message) {
+    const bubble = document.createElement("div");
+    bubble.className = "bubble user";
+    bubble.textContent = message;
+    chat.appendChild(bubble);
+    chat.scrollTop = chat.scrollHeight;
+}
+
+function showTyping() {
+    typingIndicator = document.createElement("div");
+    typingIndicator.className = "typing";
+    typingIndicator.textContent = "AI is typing...";
+    chat.appendChild(typingIndicator);
+}
+
+document.getElementById("msg").addEventListener("keypress", function (e) {
+    if (e.key === "Enter") send();
+});
+
+async function uploadImage() {
+    const file = document.getElementById("imageInput").files[0];
+    if (!file) return alert("Select an image first.");
+
+    const formData = new FormData();
+    formData.append("prompt", "Explain this step by step.");
+    formData.append("image", file);
+
+    const response = await fetch("/vision", {
+        method: "POST",
+        body: formData
+    });
+
+    const data = await response.json();
+    addUserMessage("🖼 Image uploaded");
+    const bubble = document.createElement("div");
+    bubble.className = "bubble bot";
+    bubble.textContent = data.response;
+    chat.appendChild(bubble);
+}
+
+function toggleMic() {
+    const micBtn = document.querySelector(".mic");
+    micBtn.classList.toggle("recording");
+}
+</script>
+
 </body>
 </html>
