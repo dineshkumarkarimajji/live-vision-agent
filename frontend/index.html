@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html>
+<body>
+  <h2>Live Vision Tutor</h2>
+  <input id="msg" placeholder="Ask something..." />
+  <button onclick="send()">Send</button>
+  <pre id="output"></pre>
+
+  <script>
+    const ws = new WebSocket("ws://127.0.0.1:8000/live");
+
+    ws.onmessage = (event) => {
+      document.getElementById("output").textContent += event.data;
+    };
+
+    function send() {
+      document.getElementById("output").textContent = "";
+      ws.send(document.getElementById("msg").value);
+    }
+  </script>
+</body>
+</html>
